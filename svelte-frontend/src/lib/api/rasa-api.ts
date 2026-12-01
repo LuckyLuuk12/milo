@@ -1,6 +1,6 @@
 import type { AvailabilityResponse, HttpError, RasaRequestOptions, RasaResponse } from "#lib";
 
-const DEFAULT_TIMEOUT = 15_000;
+const DEFAULT_TIMEOUT = 35_000;
 const AVAILABILITY_TIMEOUT = 3_000;
 const MAX_RETRIES = 2;
 const RETRY_DELAY = 1_000;
@@ -85,9 +85,9 @@ export class RasaAPI {
   /**
    * Execute the request with timeout and limited retries.
    *
-   * A POST is retried only when fetch fails before returning an HTTP
-   * response. An HTTP error response is not retried because the server
-   * may already have processed the message.
+   * A POST is retried only after a network failure. HTTP error responses
+   * and timeouts are not retried because the server may already have
+   * processed the message.
    */
   async executeRequest(
     senderId: string,
@@ -168,11 +168,7 @@ export class RasaAPI {
         this.isConnected = false;
         this.lastCheckTime = Date.now();
 
-        // Timeouts and network failures may be transient. Retrying a POST
-        // can still duplicate processing if the server received it first.
-        const retryable =
-          error instanceof Error &&
-          (error.name === 'AbortError' || error instanceof TypeError);
+        const retryable = error instanceof TypeError;
 
         if (!retryable || retries >= this.maxRetries) {
           break;
