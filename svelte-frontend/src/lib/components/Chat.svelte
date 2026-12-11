@@ -32,12 +32,41 @@
 	let errorMessage = $state('');
 
 	let chatView: { scrollToBottom: () => void } | undefined;
+	let chatInput: { focus: () => void } | undefined;
 	let recognition: SpeechRecognition | null = null;
 	let synth: SpeechSynthesis | null = null;
 	let speechQueue: string[] = [];
 	let isSpeaking = false;
 	let speechTimeout: ReturnType<typeof setTimeout> | null = null;
 	let destroyed = false;
+
+	/** Button payload (from domain.yml) that starts a new conversation. */
+	const NEW_CHAT_PAYLOAD = '__milo_new_chat__';
+
+	const OPENING_BUTTONS: ChatButton[] = [
+		{ title: 'Exam stress 📚', payload: "I'm stressed about an upcoming exam." },
+		{ title: 'Homework struggles 📝', payload: "I'm struggling with my homework." },
+		{
+			title: 'Just feeling off 😕',
+			payload: "I just feel uncomfortable and stressed in general, I'm not sure why."
+		},
+		{
+			title: 'Something outside school',
+			payload: 'Something outside of school is stressing me out.'
+		},
+		{ title: 'I just wanna chitchat 💬', payload: 'I just want to chitchat with you for a bit.' }
+	];
+
+	function pickGreeting(username: string) {
+		const name = username.trim();
+		const greetings = [
+			`hii ${name}! how r u doing? what's on your mind today?`,
+			`hey ${name} 👋 how's it going? anything on your mind?`,
+			`hi ${name}! good to see you,... what's up?`
+		];
+
+		return greetings[Math.floor(Math.random() * greetings.length)];
+	}
 
 	onMount(async () => {
 		try {
@@ -112,9 +141,27 @@
 			messages = [];
 			errorMessage = '';
 
+			// Milo opens every new conversation, so the student doesn't have to
+			// figure out how to start. Only the frontend shows this greeting;
+			// the button payloads are worded so Rasa can route them on their own.
+			const greeting = {
+				sender: 'bot' as const,
+				kind: 'intro' as const,
+				message: pickGreeting(profile.username),
+				image: null,
+				buttons: OPENING_BUTTONS,
+				timestamp: new Date().toISOString()
+			};
+			const greetingId = await database.saveMessage({ conversationId: id, ...greeting });
+
+			if (activeConversationId === id) {
+				messages = [{ ...greeting, id: greetingId, conversationId: id }];
+			}
+
 			await refreshConversations();
 			await tick();
 			scrollToBottom();
+			chatInput?.focus();
 		} catch (error) {
 			console.error('Could not create conversation:', error);
 			errorMessage = 'Could not create a new conversation.';
@@ -133,6 +180,7 @@
 
 			await tick();
 			scrollToBottom();
+			chatInput?.focus();
 		} catch (error) {
 			console.error('Could not open conversation:', error);
 			errorMessage = 'Could not load that conversation.';
@@ -442,6 +490,12 @@
     const payload = button.payload ?? button.title ?? button.text;
     const displayText = button.title ?? button.text ?? payload;
 
+    // Milo can offer a fresh start; that button never goes to Rasa.
+    if (payload === NEW_CHAT_PAYLOAD) {
+        void startNewConversation();
+        return;
+    }
+
     if (
         typeof payload === 'string' &&
         payload.trim() &&
@@ -524,6 +578,7 @@
 			{/if}
 
 			<ChatInput
+				bind:this={chatInput}
 				{draft}
 				{isReady}
 				{isSending}

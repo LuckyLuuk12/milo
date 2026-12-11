@@ -2,6 +2,7 @@
 	import favicon from '#lib/assets/milo.png';
 	import type { Profile } from '#lib';
 	import type { ChatMessage, ChatButton } from '#lib';
+	import { linkify } from '#lib/utils/linkify.ts';
 
 	let {
 		profile,
@@ -22,17 +23,20 @@
 	let groupedMessages = $derived.by(() => {
 		const groups: {
 			sender: ChatMessage['sender'];
+			intro: boolean;
 			messages: ChatMessage[];
 		}[] = [];
 
 		for (const message of messages) {
 			const lastGroup = groups[groups.length - 1];
+			const intro = message.kind === 'intro';
 
-			if (lastGroup && lastGroup.sender === message.sender) {
+			if (lastGroup && !intro && !lastGroup.intro && lastGroup.sender === message.sender) {
 				lastGroup.messages.push(message);
 			} else {
 				groups.push({
 					sender: message.sender,
+					intro,
 					messages: [message]
 				});
 			}
@@ -49,7 +53,68 @@
 		}
 	}
 
+	/**
+	 * When a selection spans more than one message, copy it as a transcript:
+	 * one line per message, "> " for Milo and "< " for the user. A selection
+	 * inside a single message is copied as plain text.
+	 */
+	function handleCopy(event: ClipboardEvent) {
+		const selection = window.getSelection();
+
+		if (
+			!messagesElement ||
+			!selection ||
+			selection.isCollapsed ||
+			!selection.rangeCount ||
+			!event.clipboardData
+		) {
+			return;
+		}
+
+		const first = selection.getRangeAt(0);
+		const last = selection.getRangeAt(selection.rangeCount - 1);
+
+		const lines = Array.from(
+			messagesElement.querySelectorAll<HTMLElement>('[data-copy-sender]')
+		)
+			.filter((element) => selection.containsNode(element, true))
+			.map((element) => {
+				// Only the selected part of the first and last message.
+				const range = document.createRange();
+				range.selectNodeContents(element);
+
+				if (first.compareBoundaryPoints(Range.START_TO_START, range) > 0) {
+					range.setStart(first.startContainer, first.startOffset);
+				}
+
+				if (last.compareBoundaryPoints(Range.END_TO_END, range) < 0) {
+					range.setEnd(last.endContainer, last.endOffset);
+				}
+
+				const text = range.toString().trim();
+				const prefix = element.dataset.copySender === 'user' ? '<' : '>';
+
+				return text ? `${prefix} ${text}` : '';
+			})
+			.filter(Boolean);
+
+		if (lines.length < 2) return;
+
+		event.preventDefault();
+		event.clipboardData.setData('text/plain', lines.join('\n'));
+	}
 </script>
+
+<!-- Message text with URLs and phone numbers as links (no {@html}, so text can't inject markup). -->
+{#snippet linkedText(text: string)}{#each linkify(text) as part, i (i)}{#if part.type === 'link'}<a
+				class="message-link"
+				href={part.href}
+				target={part.external ? '_blank' : undefined}
+				rel={part.external ? 'noopener noreferrer' : undefined}>{part.text}</a
+			>{:else}{part.text}{/if}{/each}{/snippet}
+
+<!-- On window: with Ctrl+A the copy event does not start inside the message list. -->
+<svelte:window oncopy={handleCopy} />
 
 <div class="messages" bind:this={messagesElement}>
 	{#if !isReady}
@@ -64,6 +129,29 @@
 		</div>
 	{:else}
 		{#each groupedMessages as group, index (group.messages[0].id ?? index)}
+			{#if group.intro}
+				{@const intro = group.messages[0]}
+				<section class="intro" aria-label="Milo's welcome">
+					<img class="intro-avatar" src={favicon} alt="" />
+					<p class="intro-text" data-copy-sender="bot">{@render linkedText(intro.message)}</p>
+
+					{#if intro.buttons?.length}
+						<div class="intro-buttons">
+							{#each intro.buttons as button, i (`${button.title ?? 'button'}-${i}`)}
+								<button
+									type="button"
+									disabled={isSending}
+									onclick={() => onResponseButton(button)}
+								>
+									{button.title ?? button.payload ?? 'Select'}
+								</button>
+							{/each}
+						</div>
+					{/if}
+
+					<p class="intro-hint">or just type whatever's on your mind</p>
+				</section>
+			{:else}
 			<article class="message" class:user-message={group.sender === 'user'}>
 				{#if group.sender !== 'user'}
 					<img class="avatar" src={favicon} alt="" />
@@ -82,7 +170,7 @@
 							{/if}
 
 							{#if message.message}
-								<div class="message-text">{message.message}</div>
+								<div class="message-text" data-copy-sender={message.sender}>{@render linkedText(message.message)}</div>
 							{/if}
 
 							{#if message.image}
@@ -121,6 +209,7 @@
 					{/if}
 				{/if}
 			</article>
+			{/if}
 		{/each}
 	{/if}
 
@@ -129,7 +218,9 @@
 			<img class="avatar" src={favicon} alt="" />
 			<div class="message-content">
 				<div class="message-meta">Milo</div>
-				<div class="bubble typing">•••</div>
+				<div class="bubble typing" role="status" aria-label="Milo is typing">
+					<span></span><span></span><span></span>
+				</div>
 			</div>
 		</article>
 	{/if}
@@ -192,8 +283,8 @@
 	}
 
 	.avatar {
-		width: 27px;
-		height: 27px;
+		width: 34px;
+		height: 34px;
 		flex-shrink: 0;
 		border-radius: 50%;
 		object-fit: cover;
@@ -204,7 +295,7 @@
 		place-items: center;
 		background: var(--primary-light);
 		color: var(--primary-color);
-		font-size: 12px;
+		font-size: 14px;
 		font-weight: 600;
 	}
 
@@ -248,6 +339,23 @@
 		white-space: pre-wrap;
 	}
 
+	.message-link {
+		color: var(--primary-color);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+		overflow-wrap: anywhere;
+
+		&:hover {
+			text-decoration-thickness: 2px;
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--primary-color);
+			outline-offset: 1px;
+			border-radius: 2px;
+		}
+	}
+
 	.message-image {
 		display: block;
 		max-width: min(100%, 420px);
@@ -285,8 +393,133 @@
 	}
 
 	.typing {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		padding: 11px 13px;
+
+		span {
+			width: 7px;
+			height: 7px;
+			border-radius: 50%;
+			background: var(--text-secondary);
+			animation: typing-bounce 1.2s ease-in-out infinite;
+
+			&:nth-child(2) {
+				animation-delay: 0.15s;
+			}
+
+			&:nth-child(3) {
+				animation-delay: 0.3s;
+			}
+		}
+	}
+
+	@keyframes typing-bounce {
+		0%,
+		60%,
+		100% {
+			opacity: 0.35;
+			transform: translateY(0);
+		}
+
+		30% {
+			opacity: 1;
+			transform: translateY(-4px);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.typing span {
+			animation: typing-fade 1.2s ease-in-out infinite;
+		}
+	}
+
+	@keyframes typing-fade {
+		0%,
+		100% {
+			opacity: 0.35;
+		}
+
+		50% {
+			opacity: 1;
+		}
+	}
+
+	.intro {
+		display: flex;
+		width: min(100%, 460px);
+		flex-direction: column;
+		align-items: center;
+		margin: 24px auto 12px;
+		text-align: center;
+	}
+
+	.intro-avatar {
+		width: 64px;
+		height: 64px;
+		margin-bottom: 10px;
+		object-fit: contain;
+	}
+
+	.intro-text {
+		margin: 0 0 16px;
+		font-size: 17px;
+		font-weight: 500;
+		line-height: 1.4;
+	}
+
+	.intro-buttons {
+		display: grid;
+		width: 100%;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+
+		button {
+			padding: 12px 10px;
+			border: 1px solid var(--border-color);
+			border-radius: 10px;
+			background: var(--input-bg);
+			color: var(--text-primary);
+			font: inherit;
+			font-size: 13px;
+			cursor: pointer;
+			transition:
+				border-color 0.15s,
+				background 0.15s,
+				transform 0.15s;
+
+			&:hover:not(:disabled) {
+				border-color: var(--primary-color);
+				background: var(--primary-light);
+				transform: translateY(-1px);
+			}
+
+			&:focus-visible {
+				outline: 2px solid var(--primary-color);
+				outline-offset: 2px;
+			}
+
+			&:disabled {
+				opacity: 0.45;
+				cursor: default;
+			}
+
+			/* An odd last option (the chitchat one) spans the full width. */
+			&:last-child:nth-child(odd) {
+				grid-column: 1 / -1;
+				padding: 14px 10px;
+				border-color: var(--primary-color);
+				color: var(--primary-color);
+				font-weight: 500;
+			}
+		}
+	}
+
+	.intro-hint {
+		margin: 12px 0 0;
 		color: var(--text-secondary);
-		letter-spacing: 3px;
+		font-size: 11px;
 	}
 
 	@media (max-width: 700px) {

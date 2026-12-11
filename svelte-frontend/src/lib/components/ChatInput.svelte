@@ -45,6 +45,16 @@
     });
 	}
 
+	export function focus() {
+		focusTextarea();
+	}
+
+	// Keep the cursor in the input: whenever Milo is ready and done replying,
+	// focus it again (after sending, clicking a response button, etc.).
+	$effect(() => {
+		if (isReady && !isSending) focusTextarea();
+	});
+
 	// Resize whenever the draft changes, also when it is set from outside
 	// (speech input, or cleared after sending). Effects run after the DOM
 	// update, so the textarea already holds the new value.
@@ -62,7 +72,7 @@
 			rows="1"
 			placeholder={isListening ? 'Listening...' : 'Type a message...'}
 			aria-label="Message Milo"
-			disabled={!isReady || isSending}
+			disabled={!isReady}
 			oninput={(event) => onDraftChange(event.currentTarget.value)}
 			onkeydown={handleKeydown}
 		></textarea>
