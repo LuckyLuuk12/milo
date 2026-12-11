@@ -1,13 +1,22 @@
 flows:
+  pattern_completed:
+    description: >
+      Runs after a support flow finishes. Instead of asking "did that help?"
+      every time, Milo only checks in casually now and then (see
+      action_maybe_check_in) and otherwise just keeps listening.
+    name: pattern completed
+    steps:
+      - action: action_maybe_check_in
+
   pattern_chitchat:
     description: >
       Handle brief social conversation or genuinely unrelated small talk
-      that does not answer the current collection question and does not
-      express stress, frustration, a correction, a request for clarification,
-      a cancellation, a new support need, or a safety concern. Do not use
-      this pattern for "I don't know", "all of it", "everything", negative
-      feelings, or other answers to the active flow. Keep the response brief
-      and allow the user to return to the active topic naturally.
+      (greetings, thanks, "how are you", jokes) that does not answer the
+      current collection question and does not express stress, frustration,
+      tiredness, a correction, a request for clarification, a cancellation,
+      a new support need, or a safety concern. Do not use this pattern for
+      "I don't know", "all of it", "everything", negative feelings, or for
+      follow-ups on what Milo just said; use keep_talking for those.
     name: pattern chitchat
     steps:
       - action: utter_free_chitchat_response
@@ -17,7 +26,9 @@ flows:
       Handle an informational question that needs an answer from Milo's
       curated knowledge base. Use this for questions about stress,
       study strategies, sleep, coping techniques, and support resources.
-      Do not use this instead of the crisis_support flow for safety concerns.
+      Do not use this for short follow-ups or for the user sharing how they
+      feel; use keep_talking for those. Do not use this instead of the
+      crisis_support flow for safety concerns.
     name: pattern search
     steps:
       - action: action_trigger_search

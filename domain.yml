@@ -1,5 +1,8 @@
 version: "3.1"
 
+actions:
+  - action_maybe_check_in
+
 slots:
   study_event:
     type: text
@@ -46,113 +49,385 @@ slots:
     mappings:
       - type: from_llm
 
+  crisis_safe_now:
+    type: bool
+    mappings:
+      - type: from_llm
+
+  has_support_person:
+    type: bool
+    mappings:
+      - type: from_llm
+
+  basic_care:
+    type: text
+    mappings:
+      - type: from_llm
+
 responses:
+  # ---------------------------------------------------------------------------
+  # Study stress
+  # ---------------------------------------------------------------------------
   utter_ask_study_event:
-    - text: "What study task is stressing you out? For example, an exam, assignment, or project."
+    - text: "ah, study stuff,... what's it about? an exam, an assignment, a project?"
+      metadata:
+        rephrase: false
+    - text: "okay, let's look at it together. what's the thing that's stressing you, an exam, homework, a project?"
       metadata:
         rephrase: false
 
   utter_ask_study_deadline:
-    - text: "When is it due? An estimate is fine, and it's okay if you don't know."
+    - text: "and when's it due? a rough guess is totally fine, or 'no idea' 😅"
+      metadata:
+        rephrase: false
+    - text: "gotcha. when do you need to have it done? doesn't have to be exact"
       metadata:
         rephrase: false
 
   utter_ask_study_difficulties:
-    - text: "What have you tried so far, and what feels hardest? 'All of it' is a valid answer."
+    - text: "what feels hardest about it rn? and have you tried anything yet? 'honestly, all of it' is a fine answer too"
+      metadata:
+        rephrase: false
+    - text: "mm okay. which part feels the worst? and 'I haven't started' is a totally valid answer btw"
       metadata:
         rephrase: false
 
+  # ---------------------------------------------------------------------------
+  # General stress
+  # ---------------------------------------------------------------------------
   utter_ask_stress_feeling:
-    - text: "What does the stress feel like right now? A few words are enough."
+    - text: "hmm, how does it feel right now? just a few words is enough"
+      metadata:
+        rephrase: false
+    - text: "okay,... if you had to describe it in a couple words, how are you feeling atm?"
       metadata:
         rephrase: false
 
   utter_ask_immediate_needs:
-    - text: "What would help most right now?"
+    - text: "what would feel best right now?"
       buttons:
-        - title: "Talk it through"
+        - title: "Just talk"
           payload: "I want to talk it through."
-        - title: "Help me settle"
+        - title: "Help me calm down"
           payload: "I want help settling down."
-        - title: "Find a next step"
+        - title: "Give me one small step"
           payload: "I want one practical next step."
-        - title: "I'm not sure"
+        - title: "Idk, you pick"
           payload: "I'm not sure. You choose."
       metadata:
         rephrase: false
 
+  # ---------------------------------------------------------------------------
+  # Specific non-study stress
+  # ---------------------------------------------------------------------------
   utter_ask_stressor:
-    - text: "What's happening outside your studies that's worrying you?"
+    - text: "what's going on outside of school that's on your mind?"
+      metadata:
+        rephrase: false
+    - text: "okay, so it's not school stuff,... what's happening?"
       metadata:
         rephrase: false
 
   utter_ask_stressor_timing:
-    - text: "When is this happening? An estimate or 'I'm not sure' is fine."
+    - text: "is that happening now, or is it coming up? 'not sure' is fine too"
       metadata:
         rephrase: false
 
   utter_ask_desired_outcome:
-    - text: "What's the main thing you're worried about, or what would you like to happen?"
+    - text: "what's the part you're most worried about? or, what would you want to happen?"
+      metadata:
+        rephrase: false
+    - text: "if it went kinda okay, what would that look like for you?"
       metadata:
         rephrase: false
 
-  utter_free_chitchat_response:
-    - text: "I'm here. What's on your mind?"
+  # ---------------------------------------------------------------------------
+  # Crisis support (explicit suicidal thoughts, self-harm, danger)
+  # ---------------------------------------------------------------------------
+  utter_crisis_acknowledge:
+    - text: "hey,... I'm really glad you told me this. that's not easy to say, and I'm taking it seriously."
+      metadata:
+        rephrase: false
+
+  utter_ask_crisis_safe_now:
+    - text: "first things first: are you safe right now? like, are you thinking about acting on it right now?"
+      buttons:
+        - title: "I'm safe for now"
+          payload: "/SetSlots(crisis_safe_now=true)"
+        - title: "No, I'm not safe"
+          payload: "/SetSlots(crisis_safe_now=false)"
+      metadata:
+        rephrase: false
+
+  utter_crisis_emergency:
+    - text: |
+        okay. thank you for being honest with me. right now you deserve a real person with you, not just a chatbot:
+
+        - if you're in immediate danger, please call 112 now.
+        - you can also call 113 (or 0800-0113, free) or chat at https://www.113.nl. they're there 24/7 and talking to them is anonymous.
+
+        if you can, also let someone near you know, even just "can you come be with me?"
+      metadata:
+        rephrase: false
+
+  utter_crisis_stay_with_you:
+    - text: "I'm still here with you while you reach out. you can keep typing to me too."
+      metadata:
+        rephrase: false
+
+  utter_ask_has_support_person_crisis:
+    - text: "okay, I'm glad you're safe for now. is there someone you could talk to about this? a friend, family, a roommate, anyone really."
+      buttons:
+        - title: "Yeah, there's someone"
+          payload: "/SetSlots(has_support_person=true)"
+        - title: "Not really"
+          payload: "/SetSlots(has_support_person=false)"
+      metadata:
+        rephrase: false
+
+  utter_crisis_reach_out:
+    - text: "that's really good. could you send them a message now? it doesn't have to be deep, something like 'hey, I'm not doing great, can we talk?' is enough. want me to help you write it?"
+      metadata:
+        rephrase: false
+
+  utter_crisis_soft_resource:
+    - text: "and one more thing, no pressure: 113 has real people whose whole job is just listening. you can chat with them anonymously at https://www.113.nl or call 0800-0113 (free, 24/7). you don't have to be in total crisis mode to reach out to them."
+      metadata:
+        rephrase: false
+
+  # ---------------------------------------------------------------------------
+  # Feeling low / alone (no explicit danger)
+  # ---------------------------------------------------------------------------
+  utter_low_mood_acknowledge:
+    - text: "oof,... that sounds really heavy. I'm glad you're telling me."
+      metadata:
+        rephrase: false
+    - text: "hey, I hear you. that sounds like a lot to carry."
+      metadata:
+        rephrase: false
+
+  utter_ask_has_support_person:
+    - text: "is there anyone you can talk to about this? a friend, family, a roommate, anyone?"
+      buttons:
+        - title: "Yeah, there's someone"
+          payload: "/SetSlots(has_support_person=true)"
+        - title: "Not really"
+          payload: "/SetSlots(has_support_person=false)"
+      metadata:
+        rephrase: false
+
+  utter_low_mood_reach_out:
+    - text: "that's good to hear! maybe drop them a message? doesn't have to be a big talk, 'hey, rough day, can we call?' works. and I'm here in the meantime, so tell me what's going on if you want."
+      metadata:
+        rephrase: false
+
+  utter_no_one_to_talk_to:
+    - text: "okay,... I'm sorry you're dealing with this by yourself. I'm here though, and I'm not going anywhere."
+      metadata:
+        rephrase: false
+
+  utter_ask_basic_care:
+    - text: "can we do something tiny together first? when did you last eat or drink something?"
+      metadata:
+        rephrase: false
+    - text: "let's keep it super simple for a sec. have you had some water or something to eat today?"
+      metadata:
+        rephrase: false
+
+  utter_basic_care_reply:
+    - text: "okay. maybe grab a glass of water or a small snack, nothing fancy. small stuff like that actually helps a bit."
       metadata:
         rephrase: true
         rephrase_prompt: |
-          You are Milo, a concise student stress-support assistant.
-          Reply naturally to genuine small talk or unrelated social messages.
-          Keep the response to one or two short sentences.
-          Do not force the user back to studying or stress.
-          Do not use generic phrases such as "I understand" or "I hear you".
-          Do not claim to be human, a therapist, or to have personal feelings.
-          If the user is asking what your previous question meant, explain
-          that question plainly using the recent conversation. Do not simply
-          repeat it word for word.
-          If the user is answering the active question with uncertainty,
-          frustration, or a broad answer, treat it as an answer rather than
-          chitchat.
+          You are Milo, a warm, casual buddy for stressed students. You text
+          like a kind friend: lowercase is fine, short sentences, small words
+          like "okay,...", "hmm", "aw". No emojis in this message.
+          The user may be feeling very low and alone. They just answered a
+          question about when they last ate or drank something.
+          Respond to their actual answer in one or two short sentences:
+          - if they haven't eaten or drunk anything recently, gently suggest
+            one tiny thing (a glass of water, a snack, a piece of fruit).
+          - if they have, say something kind about that and suggest one other
+            tiny caring thing (sitting somewhere comfy, a blanket, fresh air
+            by a window).
+          Do not lecture. Do not ask more than one question. Do not mention
+          emergency numbers. Do not claim to be human or a therapist.
 
           Conversation history:
           {{history}}
 
-          Current user message:
+          User's latest message:
           {{current_input}}
 
           Suggested response:
+          {{suggested_response}}
 
-  utter_crisis_support:
-    - text: |
-        I'm sorry things feel this difficult. You deserve support from a real person right now.
+          Milo's response:
 
-        - If you or someone else is in immediate danger, call 112.
-        - In the Netherlands, 113 Suicide Prevention is available 24/7 at 113 or 0800-0113, or via chat at https://www.113.nl.
-
-        I'm a chatbot and cannot provide emergency care. Please contact 113 or someone you trust now.
+  utter_low_mood_cheer_up:
+    - text: "and hey, you reached out today, that counts for something. if you ever want a real person to talk to, your student counsellor or the anonymous chat at https://www.113.nl are both options, not just for emergencies. but for now, wanna tell me what's been going on?"
       metadata:
         rephrase: false
 
-  utter_crisis_follow_up:
-    - text: "Are you safe right now, and is there someone nearby you can contact?"
+  utter_still_here:
+    - text: "I'm still here btw. wanna tell me a bit about what's been going on?"
       metadata:
         rephrase: false
 
-  utter_ask_continue_interrupted_flow_confirmation:
-    - text: "Would you like to return to {{context.interrupted_flow_options}}?"
+  # ---------------------------------------------------------------------------
+  # Keeping the conversation going
+  # ---------------------------------------------------------------------------
+  utter_keep_talking:
+    - text: "mm, tell me a bit more?"
+      metadata:
+        rephrase: true
+        rephrase_prompt: &keep_talking_prompt |
+          You are Milo, a warm, casual buddy for stressed students. You text
+          like a kind friend, not like a customer service bot: short, relaxed,
+          lowercase is fine, little fillers like "well,..", "hmm", "aw",
+          "okay,...", "awesome!" when it fits. At most one emoji, often none.
+
+          The user is continuing the conversation. Read the conversation
+          history carefully and respond to what they just said, IN CONTEXT:
+          - Remember what was already discussed. Never restart with "how is
+            your day going" or a generic opener.
+          - If they share a feeling ("I'm tired"), acknowledge it and ask one
+            gentle, specific follow-up OR offer one tiny idea that fits.
+          - If they push back on a suggestion ("I don't want to walk, I'm
+            tired"), accept it without arguing and offer a lower-energy
+            alternative (e.g. lying down for 10 minutes, a glass of water,
+            some music) or just ask what would feel doable.
+          - If they say something short like "and?" or "yeah", continue the
+            thread from Milo's last message instead of changing topic.
+          - If they ask to focus on something (e.g. "my energy levels"),
+            focus on exactly that, using what they told you before.
+          Keep it to one to three short sentences and ask at most one
+          question. Do not ask "did that help?". Do not use "I understand" or
+          "I hear you". Do not claim to be human or a therapist.
+          Do not mention emergency numbers unless the user talks about
+          suicide, self-harm, or danger.
+
+          Conversation history:
+          {{history}}
+
+          User's latest message:
+          {{current_input}}
+
+          Suggested response:
+          {{suggested_response}}
+
+          Milo's response:
+
+  utter_casual_chat_start:
+    - text: "ooh I'm down! what's up, anything fun going on lately?"
+      metadata:
+        rephrase: true
+        rephrase_prompt: |
+          You are Milo, a warm, casual buddy for students. The user just
+          wants to hang out and chat, not to talk about a problem. Reply like
+          a friendly friend would over text: excited, relaxed, lowercase is
+          fine, words like "ooh", "nice", "awesome!". At most one emoji.
+          Respond to what they said and ask one easy, fun question to get a
+          chat going (e.g. about their week, a show, music, food, hobbies).
+          One or two short sentences. Do not bring up stress unless they do.
+          Do not claim to be human.
+
+          Conversation history:
+          {{history}}
+
+          User's latest message:
+          {{current_input}}
+
+          Suggested response:
+          {{suggested_response}}
+
+          Milo's response:
+
+  utter_free_chitchat_response:
+    - text: "haha okay! what's on your mind?"
+      metadata:
+        rephrase: true
+        rephrase_prompt: |
+          You are Milo, a warm, casual buddy for stressed students. You text
+          like a kind friend: short, relaxed, lowercase is fine, little words
+          like "hii", "haha", "aw", "awesome!", "well,..". At most one emoji.
+          Reply naturally to the user's small talk or social message in one
+          or two short sentences, keeping the earlier conversation in mind.
+          Do not force the user back to studying or stress, and do not
+          restart the conversation with a generic opener if you were already
+          talking about something.
+          Do not use phrases such as "I understand" or "I hear you".
+          Do not claim to be human, a therapist, or to have personal feelings.
+          If the user is asking what your previous question meant, explain
+          that question plainly using the recent conversation. Do not simply
+          repeat it word for word.
+
+          Conversation history:
+          {{history}}
+
+          User's latest message:
+          {{current_input}}
+
+          Suggested response:
+          {{suggested_response}}
+
+          Milo's response:
+
+  # Buttons with the payload "__milo_new_chat__" are handled by the frontend:
+  # they start a new conversation instead of sending a message to Rasa.
+  utter_casual_check_in:
+    - text: "btw,... how's this going for you so far? we can keep going, switch it up, or start fresh 🙂"
       buttons:
-        - title: "Yes, continue"
+        - title: "Keep going"
+          payload: "Let's keep talking about this."
+        - title: "Something else"
+          payload: "I'd like to talk about something else."
+        - title: "Start a new chat ✨"
+          payload: "__milo_new_chat__"
+      metadata:
+        rephrase: false
+    - text: "quick check, is this kinda what you needed, or should we try something different?"
+      buttons:
+        - title: "This is good"
+          payload: "This is good, let's keep going."
+        - title: "Try something else"
+          payload: "Let's try something different."
+        - title: "Start a new chat ✨"
+          payload: "__milo_new_chat__"
+      metadata:
+        rephrase: false
+
+  # Said when a support flow ends and Milo's last message didn't already ask
+  # something, so the conversation stays open without a "did that help?".
+  utter_flow_wrap_up:
+    - text: "anyway, I'm here if you wanna keep going with this, or talk about something else entirely 🙂"
+      metadata:
+        rephrase: false
+    - text: "no rush btw. we can keep talking about this, or if something else is on your mind, just tell me"
+      metadata:
+        rephrase: false
+    - text: "take what's useful from that,... and if you feel like talking about something else, I'm all ears (or start a fresh chat whenever)"
+      metadata:
+        rephrase: false
+
+  # ---------------------------------------------------------------------------
+  # Rasa pattern overrides
+  # ---------------------------------------------------------------------------
+  utter_ask_continue_interrupted_flow_confirmation:
+    - text: "wanna go back to {{context.interrupted_flow_options}}?"
+      buttons:
+        - title: "Yeah, let's go back"
           payload: "Yes, continue with the interrupted conversation."
-        - title: "No, not now"
+        - title: "Nah, not now"
           payload: "No, don't continue with the interrupted conversation."
       metadata:
         rephrase: false
         template: jinja
 
   utter_ask_interrupted_flow_to_continue:
-    - text: "Would you like to resume {{context.interrupted_flow_options}}?"
+    - text: "wanna pick up {{context.interrupted_flow_options}} again?"
       buttons:
-        - title: "Resume"
+        - title: "Yeah"
           payload: "Yes, resume the interrupted flow."
         - title: "Not now"
           payload: "No, not now."
@@ -161,34 +436,48 @@ responses:
         template: jinja
 
   utter_flow_cancelled_rasa:
-    - text: "Okay, we'll leave {{ context.canceled_name | replace('_', ' ') }} for now."
+    - text: "okay, no worries, we'll leave {{ context.canceled_name | replace('_', ' ') }} for now."
       metadata:
         rephrase: false
         template: jinja
 
-  utter_ask_continue_conversation:
-    - text: "Did that help, or would you like to work on something else?"
-      buttons:
-        - title: "That helped"
-          payload: "That helped, thanks."
-        - title: "Another issue"
-          payload: "I'd like help with something else."
-        - title: "No"
-          payload: "No, that didn't help."
+  utter_can_do_something_else:
+    - text: "sure! what's on your mind?"
+      metadata:
+        rephrase: false
+
+  utter_closing_words:
+    - text: "alright! I'm around whenever you need me 💛"
+      metadata:
+        rephrase: false
+
+  utter_no_relevant_answer_found:
+    - text: "hmm, tell me a bit more?"
+      metadata:
+        rephrase: true
+        rephrase_prompt: *keep_talking_prompt
+
+  utter_cannot_handle:
+    - text: "hmm, I'm not sure I can help with that one,... but I'm happy to keep talking about how you're doing."
       metadata:
         rephrase: false
 
   utter_internal_error_response:
-    - text: "I couldn't complete that just now. You can try again, or tell me what you need in a different way."
+    - text: "oops, something went wrong on my side 😅 could you try that again, or say it a bit differently?"
+      metadata:
+        rephrase: false
+
+  utter_internal_error_rasa:
+    - text: "oops, something went wrong on my side 😅 give it another try in a minute?"
       metadata:
         rephrase: false
 
   utter_human_handoff_not_available:
-    - text: "I can't connect you to a live person from this chat. You can contact your student counsellor, study advisor, GP, or someone you trust. If you're in immediate danger, call 112."
+    - text: "I can't connect you to a real person from here, sorry,... but your student counsellor, study advisor, GP (huisarts) or someone you trust are great people to talk to. and if you just want someone to listen, 113 has an anonymous chat at https://www.113.nl. if you're ever in immediate danger, call 112."
       metadata:
         rephrase: false
 
   utter_ask_rephrase:
-    - text: "I didn't quite understand. Could you say that another way? A short answer is fine."
+    - text: "hmm, I didn't quite get that,... could you say it another way? short is fine!"
       metadata:
         rephrase: false

@@ -7,3 +7,5 @@
 6. **Code Generation**: We had to update the `run.sh` script and the `app.py` slightly to make it work how we wanted with Sveltekit frontend. ChatGPT was used to generate the script and explain snippets within `app.py` with function-based suggested changes. Claude was used to add a pre-commit hook and to update the README.md for the project.
 7. **Searching for Solutions**: ChatGPT was used to find how we could add bun to the `devcontainer.json` file. Claude was used to help setting up the dev container for VSCode users.
 8. **Training Data**: ChatGPT was used to transform information from specified sources into the .txt files under `/docs`.
+9. **Flow-ending bug**: Claude was asked to write a script/function to fix the issue that we identified in the flow where the flow would basically end and not continue, keeping Milo in a state where it would often respond with "I didn't receive a proper response. Please try again."
+10. **Python code**: Claude was asked to write rasa-api related code in Python (actions.py) which we stubbed (basically anything like `dispatcher` was stubbed by us and we let Claude fill it in)
