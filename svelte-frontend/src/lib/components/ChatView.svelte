@@ -45,6 +45,10 @@
 		return groups;
 	});
 
+	// The intro buttons start a conversation, so they're only offered until
+	// the user has said something. Later they would interrupt a running flow.
+	let hasUserMessage = $derived(messages.some((message) => message.sender === 'user'));
+
 	let messagesElement: HTMLDivElement;
 
 	export function scrollToBottom() {
@@ -146,7 +150,7 @@
 					<img class="intro-avatar" src={favicon} alt="" />
 					<p class="intro-text" data-copy-sender="bot">{@render linkedText(intro.message)}</p>
 
-					{#if intro.buttons?.length}
+					{#if intro.buttons?.length && !hasUserMessage}
 						<div class="intro-buttons">
 							{#each intro.buttons as button, i (`${button.title ?? 'button'}-${i}`)}
 								<button
@@ -160,7 +164,9 @@
 						</div>
 					{/if}
 
-					<p class="intro-hint">or just type whatever's on your mind</p>
+					{#if !hasUserMessage}
+						<p class="intro-hint">or just type whatever's on your mind</p>
+					{/if}
 				</section>
 			{:else}
 			<article class="message" class:user-message={group.sender === 'user'}>
