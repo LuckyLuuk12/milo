@@ -59,6 +59,17 @@
 	 * inside a single message is copied as plain text.
 	 */
 	function handleCopy(event: ClipboardEvent) {
+		// A copy from a text field (like the message input) copies that
+		// field's own selection. In Firefox, a selection across messages can
+		// still be active at the same time.
+		if (
+			event.target instanceof HTMLInputElement ||
+			event.target instanceof HTMLTextAreaElement ||
+			(event.target instanceof HTMLElement && event.target.isContentEditable)
+		) {
+			return;
+		}
+
 		const selection = window.getSelection();
 
 		if (
