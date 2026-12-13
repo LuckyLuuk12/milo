@@ -32,7 +32,7 @@
 	let errorMessage = $state('');
 
 	let chatView: { scrollToBottom: () => void } | undefined;
-	let chatInput: { focus: () => void } | undefined;
+	let chatInput: { focus: () => void; focusAfterReply: () => void } | undefined;
 	let recognition: SpeechRecognition | null = null;
 	let synth: SpeechSynthesis | null = null;
 	let speechQueue: string[] = [];
@@ -501,7 +501,9 @@
         payload.trim() &&
         typeof displayText === 'string'
     ) {
-        void sendMessage(payload, displayText);
+        // The button had focus; put the cursor back in the input once Milo
+        // has replied.
+        void sendMessage(payload, displayText).then(() => chatInput?.focusAfterReply());
     }
 }
 </script>

@@ -49,10 +49,21 @@
 		focusTextarea();
 	}
 
-	// Keep the cursor in the input: whenever Milo is ready and done replying,
-	// focus it again (after sending, clicking a response button, etc.).
+	// On touch screens, focusing the input opens the on-screen keyboard,
+	// which covers the reply the user is about to read.
+	function isTouchDevice() {
+		return window.matchMedia('(pointer: coarse)').matches;
+	}
+
+	/** Put the cursor back in the input after Milo replied to a response button. */
+	export function focusAfterReply() {
+		if (!isTouchDevice()) focusTextarea();
+	}
+
+	// Focus the input once Milo is ready (not on touch screens). Sending from
+	// the input keeps its focus, since it is not disabled while sending.
 	$effect(() => {
-		if (isReady && !isSending) focusTextarea();
+		if (isReady && !isTouchDevice()) focusTextarea();
 	});
 
 	// Resize whenever the draft changes, also when it is set from outside
