@@ -13,8 +13,37 @@ export type TextPart =
 const LINK_PATTERN =
 	/(?<url>\bhttps?:\/\/[^\s<>"']+|\bwww\.[^\s<>"']+)|(?<phone>(?<![\w-])(?:\+\d{1,3}[\s-]?)?0?\d{2,4}(?:[\s-]?\d{2,4}){1,3}(?![\w-]))|(?<=\b(?:call|bel)\s+)(?<short>11[23])\b/gi;
 
-// Characters at the end of a match that most likely belong to the sentence.
-const TRAILING_PUNCTUATION = /[.,;:!?)\]}'"]+$/;
+// Characters at the end of a URL that most likely belong to the sentence.
+const TRAILING_PUNCTUATION = /[.,;:!?'"]$/;
+
+const CLOSING_BRACKETS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+
+function count(text: string, char: string) {
+	return text.split(char).length - 1;
+}
+
+/**
+ * Remove sentence punctuation from the end of a URL. A closing bracket is
+ * only removed when the URL has no matching opening bracket, so
+ * "(see https://example.com/a)" drops the ")" but
+ * "https://en.wikipedia.org/wiki/Stress_(biology)" keeps it.
+ */
+function trimUrl(url: string) {
+	let value = url;
+
+	for (;;) {
+		const last = value.slice(-1);
+		const opening = CLOSING_BRACKETS[last];
+
+		if (TRAILING_PUNCTUATION.test(last)) {
+			value = value.slice(0, -1);
+		} else if (opening && count(value, opening) < count(value, last)) {
+			value = value.slice(0, -1);
+		} else {
+			return value;
+		}
+	}
+}
 
 const MIN_PHONE_DIGITS = 8;
 
@@ -29,7 +58,7 @@ export function linkify(text: string): TextPart[] {
 		let link: TextPart | null = null;
 
 		if (url) {
-			value = value.replace(TRAILING_PUNCTUATION, '');
+			value = trimUrl(value);
 			const href = /^https?:\/\//i.test(value) ? value : `https://${value}`;
 			link = { type: 'link', text: value, href, external: true };
 		} else if (phone) {
