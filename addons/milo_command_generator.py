@@ -12,7 +12,9 @@ It works around two ways the command LLM leaves Milo without a real reply:
    that cannot be parsed at all. Rasa then says nothing, or asks the user to
    rephrase. In both cases the keep_talking flow is started instead, so
    Milo responds to the message in the context of the conversation. Slots
-   that were set are kept, so a later flow can reuse them.
+   that were set are kept, so a later flow can reuse them. When the LLM
+   deliberately answers "cannot handle", that answer is kept, so Milo can
+   say it can't help with that.
 """
 
 import re
@@ -38,6 +40,11 @@ structlogger = structlog.get_logger()
 
 # The flow that answers a message when nothing else would.
 FALLBACK_FLOW = "keep_talking"
+
+# Reason marking a CannotHandleCommand that this generator made because the
+# LLM output was empty or could not be parsed, as opposed to the LLM
+# answering "cannot handle" itself. It never leaves this class.
+_UNPARSEABLE_REASON = "milo_unparseable_llm_output"
 
 # Text the LLM sometimes puts around a bare flow name, e.g. "- `keep_talking`."
 _LINE_PREFIX = re.compile(r"^\s*(?:[-*]\s*)?(?:start\s*(?:flow)?\s*)?", re.IGNORECASE)
@@ -90,6 +97,22 @@ class MiloCommandGenerator(CompactLLMCommandGenerator):
 
         return commands
 
+    async def _predict_commands(
+        self,
+        message: Message,
+        flows: FlowsList,
+        tracker: Optional[DialogueStateTracker] = None,
+    ) -> List[Command]:
+        commands = await super()._predict_commands(message, flows, tracker)
+
+        # Rasa turns an empty result into a plain CannotHandleCommand, which
+        # looks the same as the LLM answering "cannot handle". Mark it so
+        # predict_commands can tell the two apart.
+        if not commands:
+            return [CannotHandleCommand(reason=_UNPARSEABLE_REASON)]
+
+        return commands
+
     async def predict_commands(
         self,
         message: Message,
@@ -100,6 +123,11 @@ class MiloCommandGenerator(CompactLLMCommandGenerator):
         commands = await super().predict_commands(
             message, flows, tracker, **kwargs
         )
+        unparseable = any(is_unparseable(c) for c in commands)
+        # Outside this class it is an ordinary CannotHandleCommand.
+        commands = [
+            CannotHandleCommand() if is_unparseable(c) else c for c in commands
+        ]
 
         if (
             tracker is None
@@ -117,12 +145,21 @@ class MiloCommandGenerator(CompactLLMCommandGenerator):
             return [*commands, StartFlowCommand(flow=FALLBACK_FLOW)]
 
         # Nothing is running and the LLM output could not be used: keep the
-        # conversation going instead of asking the user to rephrase.
-        if all(isinstance(c, CannotHandleCommand) for c in commands):
+        # conversation going instead of asking the user to rephrase. A
+        # "cannot handle" the LLM chose itself is kept.
+        if unparseable:
             structlogger.debug(
-                "milo_command_generator.fallback.cannot_handle",
+                "milo_command_generator.fallback.unparseable",
                 flow=FALLBACK_FLOW,
             )
             return [StartFlowCommand(flow=FALLBACK_FLOW)]
 
         return commands
+
+
+def is_unparseable(command: Command) -> bool:
+    """Return True for the marker made by MiloCommandGenerator._predict_commands."""
+    return (
+        isinstance(command, CannotHandleCommand)
+        and command.reason == _UNPARSEABLE_REASON
+    )
