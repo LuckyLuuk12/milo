@@ -64,6 +64,15 @@ slots:
     mappings:
       - type: from_llm
 
+  # Support flows finished since Milo last checked in (see
+  # action_maybe_check_in). Only that action sets it.
+  flows_since_check_in:
+    type: float
+    initial_value: 0
+    influence_conversation: false
+    mappings:
+      - type: controlled
+
 responses:
   # ---------------------------------------------------------------------------
   # Study stress

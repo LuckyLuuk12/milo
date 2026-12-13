@@ -3,6 +3,7 @@ import typing
 from typing import Any, Dict, Iterable, List, Text
 
 from rasa_sdk import Action, Tracker
+from rasa_sdk.events import SlotSet
 from rasa_sdk.executor import CollectingDispatcher
 
 if typing.TYPE_CHECKING:  # pragma: no cover
@@ -37,6 +38,10 @@ class ActionMaybeCheckIn(Action):
     natural way: if Milo's last message already asked something, it stays
     quiet; if not, it adds a short line that invites the student to keep
     going or start fresh.
+
+    If Milo's last message already asked something, the check-in waits for
+    the next finished flow, so the student never gets two questions in a
+    row.
     """
 
     def name(self) -> Text:
@@ -48,21 +53,18 @@ class ActionMaybeCheckIn(Action):
         tracker: Tracker,
         domain: "DomainDict",
     ) -> List[Dict[Text, Any]]:
-        # The event for the current run is added after this action returns,
-        # so this counts only earlier runs.
-        previous_runs = sum(
-            1
-            for event in tracker.events
-            if event.get("event") == "action"
-            and event.get("name") == self.name()
-        )
+        finished_flows = int(tracker.get_slot("flows_since_check_in") or 0) + 1
 
-        if (previous_runs + 1) % CHECK_IN_EVERY == 0:
+        if last_bot_message_asks_something(tracker):
+            # Milo is already waiting for an answer: say nothing now.
+            return [SlotSet("flows_since_check_in", finished_flows)]
+
+        if finished_flows >= CHECK_IN_EVERY:
             dispatcher.utter_message(response="utter_casual_check_in")
-        elif not last_bot_message_asks_something(tracker):
-            dispatcher.utter_message(response="utter_flow_wrap_up")
+            return [SlotSet("flows_since_check_in", 0)]
 
-        return []
+        dispatcher.utter_message(response="utter_flow_wrap_up")
+        return [SlotSet("flows_since_check_in", finished_flows)]
 
 
 def last_bot_message_asks_something(tracker: Tracker) -> bool:
