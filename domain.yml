@@ -382,8 +382,9 @@ responses:
 
           Milo's response:
 
-  # Buttons with the payload "__milo_new_chat__" are handled by the frontend:
-  # they start a new conversation instead of sending a message to Rasa.
+  # Buttons with the payload "__milo_new_chat__" start a new conversation.
+  # The Svelte frontend handles them itself; on other channels (rasa shell,
+  # the inspector) MiloCommandGenerator restarts the conversation.
   utter_casual_check_in:
     - text: "btw,... how's this going for you so far? we can keep going, switch it up, or start fresh 🙂"
       buttons:

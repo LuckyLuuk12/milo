@@ -15,6 +15,10 @@ It works around two ways the command LLM leaves Milo without a real reply:
    that were set are kept, so a later flow can reuse them. When the LLM
    deliberately answers "cannot handle", that answer is kept, so Milo can
    say it can't help with that.
+
+It also restarts the conversation when the "Start a new chat" button
+payload (NEW_CHAT_PAYLOAD) arrives as text, for channels other than the
+Svelte frontend (which handles that button itself).
 """
 
 import re
@@ -24,6 +28,7 @@ import structlog
 from rasa.dialogue_understanding.commands import (
     CannotHandleCommand,
     Command,
+    RestartCommand,
     SetSlotCommand,
     StartFlowCommand,
 )
@@ -34,12 +39,16 @@ from rasa.dialogue_understanding.stack.utils import top_user_flow_frame
 from rasa.engine.recipes.default_recipe import DefaultV1Recipe
 from rasa.shared.core.flows import FlowsList
 from rasa.shared.core.trackers import DialogueStateTracker
+from rasa.shared.nlu.constants import TEXT
 from rasa.shared.nlu.training_data.message import Message
 
 structlogger = structlog.get_logger()
 
 # The flow that answers a message when nothing else would.
 FALLBACK_FLOW = "keep_talking"
+
+# Payload of the "Start a new chat" buttons in domain.yml.
+NEW_CHAT_PAYLOAD = "__milo_new_chat__"
 
 # Reason marking a CannotHandleCommand that this generator made because the
 # LLM output was empty or could not be parsed, as opposed to the LLM
@@ -120,6 +129,10 @@ class MiloCommandGenerator(CompactLLMCommandGenerator):
         tracker: Optional[DialogueStateTracker] = None,
         **kwargs: Any,
     ) -> List[Command]:
+        if (message.get(TEXT) or "").strip() == NEW_CHAT_PAYLOAD:
+            structlogger.debug("milo_command_generator.new_chat_payload")
+            return [RestartCommand()]
+
         commands = await super().predict_commands(
             message, flows, tracker, **kwargs
         )
