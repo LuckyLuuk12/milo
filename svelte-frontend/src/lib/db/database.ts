@@ -108,7 +108,8 @@ export async function saveMessage({
   message = '',
   timestamp = new Date().toISOString(),
   image = null,
-  buttons = []
+  buttons = [],
+  kind
 }: {
   conversationId: number;
   sender: ChatMessage['sender'];
@@ -116,6 +117,7 @@ export async function saveMessage({
   timestamp?: string;
   image?: string | null;
   buttons?: ChatButton[];
+  kind?: ChatMessage['kind'];
 }): Promise<number> {
   if (!Number.isSafeInteger(conversationId) || conversationId <= 0) {
     throw new TypeError('A valid conversation ID is required.');
@@ -152,7 +154,8 @@ export async function saveMessage({
         message,
         timestamp,
         image,
-        buttons
+        buttons,
+        ...(kind ? { kind } : {})
       });
 
       const updates: Partial<

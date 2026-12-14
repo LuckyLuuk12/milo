@@ -62,6 +62,8 @@ export interface ChatMessage {
   timestamp: string;
   image: string | null;
   buttons: ChatButton[];
+  /** 'intro' marks Milo's opening message, which is shown apart from the chat. */
+  kind?: 'intro';
 }
 
 type NewConversation = Omit<Conversation, 'id'>;

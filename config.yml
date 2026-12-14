@@ -1,7 +1,7 @@
 recipe: default.v1
 language: en
 pipeline:
-- name: CompactLLMCommandGenerator
+- name: addons.milo_command_generator.MiloCommandGenerator
   llm:
     model_group: rasa_command_generation_model
   flow_retrieval:
@@ -21,5 +21,4 @@ policies:
   citation_enabled: false
   check_relevancy: true
 
-ck_relevancy: true
 assistant_id: 20250827-154803-coal-resin

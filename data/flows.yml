@@ -1,15 +1,120 @@
 flows:
   crisis_support:
     description: >
-      Highest-priority safety flow. Start immediately whenever the user
-      expresses suicidal thoughts, wanting to die, self-harm, intent to harm
-      another person, or immediate danger. This flow takes precedence over
-      study stress, general stress, specific stress, chitchat, and search.
+      Highest-priority safety flow. Start ONLY when the user explicitly
+      mentions suicidal thoughts, wanting to die or not wanting to be alive,
+      self-harm, intent to harm another person, or being in immediate danger.
+      Do NOT start this flow for loneliness, sadness, hopelessness, feeling
+      empty, exhaustion, "I can't do this anymore" or other distress without
+      an explicit mention of suicide, self-harm or danger: use
+      feeling_low_or_alone for those. When it does apply, this flow takes
+      precedence over every other flow and over chitchat and search.
       Do not use Enterprise Search to decide or generate the crisis response.
     run_pattern_completed: false
     steps:
-      - action: utter_crisis_support
-      - action: utter_crisis_follow_up
+      - action: utter_crisis_acknowledge
+      - collect: crisis_safe_now
+        description: >
+          Whether the user is safe right now. Set to true if they say they
+          are safe for now, are not going to act on it, or it is "just
+          thoughts". Set to false if they say they are not safe, are about
+          to hurt themselves or someone else, have a plan for now, or are in
+          danger.
+        ask_before_filling: true
+        next:
+          - if: not slots.crisis_safe_now
+            then:
+              - action: utter_crisis_emergency
+              - action: utter_crisis_stay_with_you
+                next: END
+          - else: crisis_support_person
+      - id: crisis_support_person
+        collect: has_support_person
+        utter: utter_ask_has_support_person_crisis
+        description: >
+          Whether there is a friend, family member, roommate, partner, mentor
+          or anyone else the user could talk to or reach out to. Set to false
+          if they say no one, not really, they're alone, nobody would care,
+          or they don't want to bother anyone.
+        ask_before_filling: true
+        next:
+          - if: slots.has_support_person
+            then:
+              - action: utter_crisis_reach_out
+              - action: utter_crisis_soft_resource
+                next: END
+          - else: crisis_no_one
+      - id: crisis_no_one
+        action: utter_no_one_to_talk_to
+      - collect: basic_care
+        utter: utter_ask_basic_care
+        description: >
+          The user's answer about a basic need: when they last ate, drank
+          water, slept, or where they are right now. Any answer is fine,
+          including "I don't know" or "not really".
+        ask_before_filling: true
+      - action: utter_basic_care_reply
+      - action: utter_crisis_soft_resource
+      - action: utter_still_here
+
+  feeling_low_or_alone:
+    description: >
+      Support a user who feels very low, lonely, isolated, hopeless, empty,
+      worthless, like nobody cares, or says things like "I can't do this
+      anymore" or "what's the point", WITHOUT explicitly mentioning suicide,
+      wanting to die, self-harm, or danger (those go to crisis_support).
+      First check whether they have someone to talk to, and if they don't,
+      stay with them and keep things small and warm.
+    steps:
+      - action: utter_low_mood_acknowledge
+      - collect: has_support_person
+        utter: utter_ask_has_support_person
+        description: >
+          Whether there is a friend, family member, roommate, partner, mentor
+          or anyone else the user could talk to. Set to false if they say no
+          one, not really, they're alone, nobody would care, or they don't
+          want to bother anyone.
+        ask_before_filling: true
+        next:
+          - if: slots.has_support_person
+            then:
+              - action: utter_low_mood_reach_out
+                next: END
+          - else: low_mood_no_one
+      - id: low_mood_no_one
+        action: utter_no_one_to_talk_to
+      - collect: basic_care
+        utter: utter_ask_basic_care
+        description: >
+          The user's answer about a basic need: when they last ate, drank
+          water, slept, or where they are right now. Any answer is fine,
+          including "I don't know" or "not really".
+        ask_before_filling: true
+      - action: utter_basic_care_reply
+      - action: utter_low_mood_cheer_up
+
+  keep_talking:
+    description: >
+      Continue the current conversation when no other flow is a better fit:
+      the user keeps sharing how they feel ("I'm tired", "still bad"), reacts
+      to or follows up on Milo's last message ("and?", "yeah", "ok", "so what
+      now?"), rejects or pushes back on a suggestion ("I don't want to walk,
+      I'm tired", "that didn't help"), asks to focus on something just
+      mentioned, or wants to keep talking it through. Prefer this over
+      pattern_chitchat and pattern_search whenever the message only makes
+      sense in light of the previous messages.
+    run_pattern_completed: false
+    steps:
+      - action: utter_keep_talking
+
+  casual_chat:
+    description: >
+      The user just wants to hang out and chat casually with Milo, without a
+      specific problem, e.g. "I just want to chitchat", "let's just talk",
+      "I'm bored", "can we talk about something fun".
+    run_pattern_completed: false
+    steps:
+      - action: utter_casual_chat_start
 
   study_stress:
     description: >
@@ -28,7 +133,8 @@ flows:
           The academic task causing stress. Extract it from the user's first
           message when possible. If the user says that everything about
           studying is difficult, record that meaning rather than asking them
-          to identify a single task.
+          to identify a single task. "An exam" or "homework" without more
+          detail is a valid value.
 
       - collect: study_deadline
         description: >
@@ -56,14 +162,16 @@ flows:
       Treat statements such as "all of it", "everything", "I don't know",
       "nothing", or frustrated language as meaningful responses, not as
       unrelated chitchat. Offer one concise, practical next step or let the
-      user choose the kind of support they want.
+      user choose the kind of support they want. Do not restart this flow
+      when the user is only following up on something Milo just said; use
+      keep_talking for that.
     steps:
       - collect: stress_feeling
         description: >
           How the user currently feels, in their own words. Accept short,
           vague, emotional, or uncertain descriptions. "Everything", "all
-          of it", "I don't know", and frustration are valid answers. Do not
-          insist that the user identify a precise cause.
+          of it", "I don't know", "bad", "off" and frustration are valid
+          answers. Do not insist that the user identify a precise cause.
 
       - collect: immediate_needs
         description: >

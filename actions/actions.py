@@ -3,6 +3,7 @@ import typing
 from typing import Any, Dict, Iterable, List, Text
 
 from rasa_sdk import Action, Tracker
+from rasa_sdk.events import SlotSet
 from rasa_sdk.executor import CollectingDispatcher
 
 if typing.TYPE_CHECKING:  # pragma: no cover
@@ -21,6 +22,61 @@ def mentions_any(text: Text, terms: Iterable[Text]) -> bool:
     return any(
         re.search(rf"\b{re.escape(term)}\b", text) for term in terms
     )
+
+
+# Check in after every Nth finished support flow instead of after each one.
+# Asking "did that help?" every time makes Milo feel like it is ticking a
+# box instead of actually listening.
+CHECK_IN_EVERY = 3
+
+
+class ActionMaybeCheckIn(Action):
+    """Run by pattern_completed, when a support flow has finished.
+
+    Every CHECK_IN_EVERY-th time it checks in casually (with a button to
+    start a new chat). Otherwise it leaves the conversation open in a
+    natural way: if Milo's last message already asked something, it stays
+    quiet; if not, it adds a short line that invites the student to keep
+    going or start fresh.
+
+    If Milo's last message already asked something, the check-in waits for
+    the next finished flow, so the student never gets two questions in a
+    row.
+    """
+
+    def name(self) -> Text:
+        return "action_maybe_check_in"
+
+    async def run(
+        self,
+        dispatcher: "CollectingDispatcher",
+        tracker: Tracker,
+        domain: "DomainDict",
+    ) -> List[Dict[Text, Any]]:
+        finished_flows = int(tracker.get_slot("flows_since_check_in") or 0) + 1
+
+        if last_bot_message_asks_something(tracker):
+            # Milo is already waiting for an answer: say nothing now.
+            return [SlotSet("flows_since_check_in", finished_flows)]
+
+        if finished_flows >= CHECK_IN_EVERY:
+            dispatcher.utter_message(response="utter_casual_check_in")
+            return [SlotSet("flows_since_check_in", 0)]
+
+        dispatcher.utter_message(response="utter_flow_wrap_up")
+        return [SlotSet("flows_since_check_in", finished_flows)]
+
+
+def last_bot_message_asks_something(tracker: Tracker) -> bool:
+    """Return True if Milo's latest message ends with a question."""
+    for event in reversed(tracker.events):
+        if event.get("event") == "user":
+            return False
+
+        if event.get("event") == "bot" and event.get("text"):
+            return event["text"].rstrip(" 🙂😊💛").endswith("?")
+
+    return False
 
 
 class ActionRecommendStudyNextStep(Action):

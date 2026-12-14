@@ -8,6 +8,19 @@
     user-select: none;
 }
 
+/* Only chat message texts (and form fields, so typing works everywhere)
+   can be selected and copied. */
+.message-text,
+.message-text *,
+.intro-text,
+.intro-text *,
+input,
+textarea {
+    -webkit-user-select: text;
+    -ms-user-select: text;
+    user-select: text;
+}
+
 :root {
     color-scheme: dark;
     font-family: 'Ubuntu', sans-serif;

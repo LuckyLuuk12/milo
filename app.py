@@ -130,8 +130,11 @@ def process_rasa_response(response):
     result = {"messages": []}
 
     if not isinstance(response, list) or not response:
+        # Rasa returns an empty list when a turn produced no bot message or
+        # when processing failed; the Rasa log has the details.
+        logger.warning("Rasa returned no messages: %r", response)
         result["messages"].append({
-            "text": "I didn't receive a proper response. Please try again."
+            "text": "hmm, I lost my train of thought there 😅 could you say that again?"
         })
         return result
 

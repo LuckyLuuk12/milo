@@ -45,6 +45,27 @@
     });
 	}
 
+	export function focus() {
+		focusTextarea();
+	}
+
+	// On touch screens, focusing the input opens the on-screen keyboard,
+	// which covers the reply the user is about to read.
+	function isTouchDevice() {
+		return window.matchMedia('(pointer: coarse)').matches;
+	}
+
+	/** Put the cursor back in the input after Milo replied to a response button. */
+	export function focusAfterReply() {
+		if (!isTouchDevice()) focusTextarea();
+	}
+
+	// Focus the input once Milo is ready (not on touch screens). Sending from
+	// the input keeps its focus, since it is not disabled while sending.
+	$effect(() => {
+		if (isReady && !isTouchDevice()) focusTextarea();
+	});
+
 	// Resize whenever the draft changes, also when it is set from outside
 	// (speech input, or cleared after sending). Effects run after the DOM
 	// update, so the textarea already holds the new value.
@@ -62,7 +83,7 @@
 			rows="1"
 			placeholder={isListening ? 'Listening...' : 'Type a message...'}
 			aria-label="Message Milo"
-			disabled={!isReady || isSending}
+			disabled={!isReady}
 			oninput={(event) => onDraftChange(event.currentTarget.value)}
 			onkeydown={handleKeydown}
 		></textarea>
