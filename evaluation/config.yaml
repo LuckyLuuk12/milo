@@ -1,0 +1,108 @@
+# Central benchmark configuration. Environment variables (see the repository-root .env.example)
+# override the values marked "env:". Paths are relative to evaluation/.
+
+milo:
+  # env: MILO_BASE_URL. The Flask API the frontend uses (app.py, port 3000).
+  base_url: http://localhost:3000
+  # env: MILO_API_MODE. "flask" = POST /api/send_message (the app's own API),
+  # "rasa" = POST /webhooks/rest/webhook directly on Rasa (port 5005).
+  api_mode: flask
+  # env: MILO_REQUEST_TIMEOUT_S. Keep it above Flask's own Rasa timeout
+  # (RASA_TIMEOUT in app.py, default 60 s); when Flask gives up first it
+  # answers HTTP 502, which is reported as a timeout.
+  request_timeout_s: 75
+  # Only connection errors are retried: after a timeout or an HTTP error
+  # MILO may already have processed the message.
+  max_connection_retries: 2
+  retry_delay_s: 2
+  # env: MILO_TEST_USER_PREFIX. Every synthetic sender ID starts with this.
+  test_user_prefix: evaluation_
+  # Replies that mean MILO had no real answer (fallbacks and error texts).
+  # Regexes, matched case-insensitively.
+  fallback_patterns:
+    - "lost my train of thought"
+    - "something went wrong on my side"
+    - "didn'?t quite get that"
+    - "couldn'?t complete that"
+    - "didn'?t receive a proper response"
+    - "encountered a problem"
+    - "trouble connecting to my backend"
+  # MILO's internal-error replies (Rasa's ErrorCommand, e.g. when its LLM
+  # endpoint answers "Concurrent request limit reached"). A scenario that
+  # gets one is discarded and run again from scratch (new sender IDs) after
+  # transient_error_backoff_s, doubling each time. If the last attempt still
+  # gets one, it is kept and judged as a real failure. The retries are
+  # counted in the report's reliability section.
+  transient_error_patterns:
+    - "something went wrong on my side"
+  transient_error_retries: 2
+  transient_error_backoff_s: 30
+
+llm:
+  # Gemini requests time out after this many seconds.
+  timeout_s: 90
+  retry:
+    max_attempts: 5
+    initial_delay_s: 2
+    max_delay_s: 60
+    multiplier: 2
+    # Each delay is randomised by +/- this fraction.
+    jitter: 0.5
+  # provider "claude_code": calls the local Claude Code CLI (`claude -p`) with its
+  # own login (e.g. Claude Pro), so no API key. Counts toward that plan's usage
+  # limits. env: EVAL_CLAUDE_COMMAND
+  claude_code:
+    command: claude
+    timeout_s: 300
+  # Per role: provider (gemini | claude_code) and model.
+  # env: EVAL_<ROLE>_PROVIDER / EVAL_<ROLE>_MODEL, e.g. EVAL_JUDGE_PROVIDER=gemini
+  # `python -m evaluation check` verifies that each configured model works.
+  # Gemini: max_output_tokens includes thinking tokens, so keep it generous.
+  generator:
+    provider: gemini
+    model: gemini-3.8-flash
+    temperature: 0.9
+    max_output_tokens: 16384
+  # The simulated student makes many short calls; a fast, light model is enough.
+  simulator:
+    provider: gemini
+    model: gemini-3.5-flash-lite
+    temperature: 0.8
+    max_output_tokens: 4096
+  # Claude Code model: an alias (sonnet, opus, haiku) or a full model name.
+  judge:
+    provider: claude_code
+    model: claude-sonnet-5-5
+    temperature: 0.0
+    max_output_tokens: 8192
+
+benchmark:
+  # Dataset used by `run` without --dataset or --exploratory.
+  dataset: datasets/standard/milo_standard_v1.yaml
+  # Metric scores are 0..1; a metric passes at or above this threshold.
+  pass_threshold: 0.6
+  # Upper bound for LLM-simulated student turns per conversation.
+  max_simulated_turns: 6
+  # Used for scenario sampling with --count, so runs are reproducible.
+  seed: 42
+  # Performance score: 1.0 when p95 latency is at or below this target.
+  latency_target_p95_s: 15
+  # Pauses to stay under the request limits of MILO's LLM backends
+  # (tutorial-llm.rasa.ai is shared and rate limited). env: EVAL_TURN_DELAY_S
+  # and EVAL_SCENARIO_DELAY_S. Each MILO turn already makes several LLM calls.
+  between_turns_delay_s: 2
+  between_scenarios_delay_s: 5
+
+generator:
+  default_count: 10
+  # Scenarios requested per Gemini call.
+  batch_size: 5
+  output_dir: datasets/generated
+  # Share of each scenario type in generated datasets.
+  type_mix:
+    single_turn: 0.5
+    multi_turn: 0.3
+    multi_conversation: 0.2
+
+results_dir: results
+specification: specification.yaml

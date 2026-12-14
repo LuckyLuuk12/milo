@@ -33,6 +33,13 @@ DEFAULT_RASA_BASE_URL = "http://localhost:5005"
 MAX_SENDER_ID_LENGTH = 128
 
 
+def get_rasa_timeout() -> float:
+    """Seconds to wait for Rasa. A turn can make several LLM calls (command
+    generator, enterprise search, rephraser), which together can exceed 30 s.
+    Keep the frontend's request timeout above this value."""
+    return float(os.environ.get("RASA_TIMEOUT", 60))
+
+
 def get_rasa_base_url() -> str:
     """Return the base URL of the Rasa server."""
     return os.environ.get(
@@ -94,7 +101,7 @@ def send_message():
         response = requests.post(
             f"{get_rasa_base_url()}/webhooks/rest/webhook",
             json=payload,
-            timeout=30,
+            timeout=get_rasa_timeout(),
         )
         response.raise_for_status()
 

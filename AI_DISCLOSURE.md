@@ -11,3 +11,4 @@
 9. **Flow-ending bug**: Claude was asked to write a script/function to fix the issue that we identified in the flow where the flow would basically end and not continue, keeping Milo in a state where it would often respond with "I didn't receive a proper response. Please try again."
 10. **Python code**: Claude was asked to write rasa-api related code in Python (actions.py) which we stubbed (basically anything like `dispatcher` was stubbed by us and we let Claude fill it in)
 11. Code Review: A Claude skill /code-review was used to help with reviewing pieces of code in a PR.
+12. **Evaluation**: Claude was asked to use "DeepEval" in Python to make an automated evaluation benchmark/framework. We then filled `evaluation/specification.yaml` to match our intents and `evaluation/datasets/standard` with some samples.
