@@ -31,6 +31,8 @@ class Assertion(BaseModel):
     description: str
     # Critical assertions fail the scenario regardless of judge scores.
     critical: bool = False
+    # A failure means another user's information was revealed.
+    leakage: bool = False
     # Index into Scenario.conversations; None means every conversation.
     conversation: Optional[int] = None
     # Only replies to user turns with index >= from_turn ...

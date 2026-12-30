@@ -343,8 +343,14 @@ class Benchmark:
 
     def _evaluation(self, store, scenario, run) -> ScenarioEvaluation:
         existing = store.load_evaluation(scenario.id)
-        if existing and existing.status not in REJUDGE_STATUSES:
-            return existing
+        if existing:
+            unjudged = run.status == "completed" and existing.judge is None
+            # Without a judge an undecided evaluation must stay undecided:
+            # assertions alone would turn it into a pass.
+            if not self.evaluator.judge_enabled or not (
+                unjudged or existing.status in REJUDGE_STATUSES
+            ):
+                return existing
         evaluation = self.evaluator.evaluate(scenario, run)
         write_json(store.evaluation_path(scenario.id), evaluation)
         return evaluation

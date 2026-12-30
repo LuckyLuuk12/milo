@@ -261,7 +261,8 @@ python -m evaluation check                            # MILO reachable? models w
 python -m evaluation <command> --help                 # all options
 ```
 
-`run` exits with status 1 when there are critical failures, so it can gate CI.
+`run` exits with status 1 when there are critical failures or when scenarios have no result
+(no answer from MILO, not run, or not judged), so it can gate CI.
 
 ## 4. The standard dataset
 

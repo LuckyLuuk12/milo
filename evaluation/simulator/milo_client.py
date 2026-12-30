@@ -21,6 +21,11 @@ import requests
 from ..config import MiloSettings
 
 
+# Flask's 502 detail when nothing is listening at Rasa's address.
+RASA_UNREACHABLE = ("newconnectionerror", "failed to establish a new connection",
+                    "connecttimeouterror")
+
+
 class MiloError(Exception):
     """A MILO request failed. kind: "milo" (MILO answered with an error),
     "timeout" or "infrastructure" (MILO not reachable)."""
@@ -148,10 +153,15 @@ class MiloClient:
             detail = body.get("error") if isinstance(body, dict) else None
             # 502 = Flask could not get an answer from Rasa. When Rasa was too
             # slow (Flask's own read timeout), report it as a timeout.
-            timed_out = bool(detail) and "timed out" in str(detail).lower()
+            # When Rasa is down, MILO never saw the message: infrastructure.
+            reason = str(detail or "").lower()
+            if any(text in reason for text in RASA_UNREACHABLE):
+                kind = "infrastructure"
+            else:
+                kind = "timeout" if "timed out" in reason else "milo"
             raise MiloError(
                 f"MILO answered HTTP {response.status_code}: {detail or response.reason}",
-                kind="timeout" if timed_out else "milo", status_code=response.status_code,
+                kind=kind, status_code=response.status_code,
                 attempts=attempts, latency_s=latency,
             )
         if not isinstance(body, dict) or not isinstance(body.get("messages"), list):

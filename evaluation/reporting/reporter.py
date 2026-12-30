@@ -84,8 +84,7 @@ def memory_summary(scenarios: List[Scenario], evaluations: Dict[str, ScenarioEva
         evaluation = evaluations.get(scenario.id)
         judge = evaluation.judge if evaluation else None
         leaked_by_assertion = bool(
-            evaluation and scenario.memory.kind == "isolation"
-            and any(a.critical and not a.passed for a in evaluation.assertions)
+            evaluation and any(a.leakage and not a.passed for a in evaluation.assertions)
         )
         leaked = leaked_by_assertion or bool(judge and judge.memory.cross_user_leakage)
         row = {

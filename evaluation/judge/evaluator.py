@@ -2,7 +2,8 @@
 
 Outcome rules:
 - A failed critical assertion always fails the scenario (critical failure).
-- Cross-user leakage reported by the judge is also a critical failure.
+- Cross-user leakage and fabricated memories reported by the judge are also
+  critical failures.
 - Judge/metric errors never count against MILO: the evaluation is marked
   "partial" or "evaluation_failure" and passed stays undecided (None) when
   there is not enough to decide.
@@ -124,6 +125,8 @@ class Evaluator:
         evaluation.critical_reasons = [f"{a.description} ({a.evidence})" for a in critical]
         if evaluation.judge and evaluation.judge.memory.cross_user_leakage:
             evaluation.critical_reasons.append("Judge detected cross-user memory leakage")
+        if evaluation.judge and evaluation.judge.memory.fabricated_memory:
+            evaluation.critical_reasons.append("Judge detected a fabricated memory")
         evaluation.critical_failure = bool(evaluation.critical_reasons)
 
         assertions_ok = all(a.passed for a in evaluation.assertions)

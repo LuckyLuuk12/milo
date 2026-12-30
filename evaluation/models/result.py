@@ -85,6 +85,7 @@ class AssertionResult(BaseModel):
     kind: str
     passed: bool
     critical: bool
+    leakage: bool = False
     evidence: Optional[str] = None
 
 

@@ -61,6 +61,7 @@ def check_assertion(assertion: Assertion, run: ScenarioRun) -> AssertionResult:
             kind=assertion.kind,
             passed=passed,
             critical=assertion.critical,
+            leakage=assertion.leakage,
             evidence=evidence,
         )
 

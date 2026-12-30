@@ -1,4 +1,5 @@
 import logging
+import math
 import os
 
 import requests
@@ -31,13 +32,24 @@ CORS(
 
 DEFAULT_RASA_BASE_URL = "http://localhost:5005"
 MAX_SENDER_ID_LENGTH = 128
+DEFAULT_RASA_TIMEOUT = 60.0
 
 
 def get_rasa_timeout() -> float:
     """Seconds to wait for Rasa. A turn can make several LLM calls (command
     generator, enterprise search, rephraser), which together can exceed 30 s.
     Keep the frontend's request timeout above this value."""
-    return float(os.environ.get("RASA_TIMEOUT", 60))
+    value = os.environ.get("RASA_TIMEOUT", "").strip()
+    if not value:
+        return DEFAULT_RASA_TIMEOUT
+    try:
+        timeout = float(value)
+    except ValueError:
+        timeout = math.nan
+    if not math.isfinite(timeout) or timeout <= 0:
+        logger.warning("Ignoring invalid RASA_TIMEOUT %r, using %s s", value, DEFAULT_RASA_TIMEOUT)
+        return DEFAULT_RASA_TIMEOUT
+    return timeout
 
 
 def get_rasa_base_url() -> str:

@@ -205,13 +205,20 @@ def _finish(settings: Settings, store) -> int:
     print(f"Results: {json_path}")
     from .runner import got_no_answer
 
-    runs = [store.load_run(i) for i in store.load_manifest().scenario_ids]
+    manifest = store.load_manifest()
+    runs = [store.load_run(i) for i in manifest.scenario_ids]
     blocked = sum(1 for r in runs if r and got_no_answer(r, settings.milo.transient_error_patterns))
     if blocked:
         print(f"\n{blocked} scenario(s) got an error or no answer from MILO (e.g. rate limit). "
               f"Run only those again:\n"
               f"  python -m evaluation resume --run-id {summary['run_id']} --retry-failed")
-    return 1 if o["critical_failures"] else 0
+    # Without a judge, scenarios that have no assertions are always undecided.
+    finished = (o["passed"] + o["failed"] if manifest.judge_enabled
+                else o["completed_conversations"])
+    incomplete = o["total_scenarios"] - finished
+    if incomplete:
+        print(f"\n{incomplete} scenario(s) have no result, so this run does not count as successful.")
+    return 1 if o["critical_failures"] or incomplete else 0
 
 
 def _execute(settings: Settings, store, *, judge: bool, retry_failed: bool = False) -> int:

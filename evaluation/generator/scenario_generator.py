@@ -28,6 +28,7 @@ class GeneratedAssertion(BaseModel):
     patterns: List[str] = []
     description: str
     critical: bool = False
+    leakage: bool = False
     conversation: Optional[int] = None
     from_turn: int = 0
     to_turn: Optional[int] = None
