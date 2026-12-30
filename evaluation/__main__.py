@@ -122,22 +122,70 @@ def _benchmark(settings: Settings, judge_enabled: bool):
                      evaluator=evaluator, usage=usage)
 
 
-def _progress(total: int):
-    state = {"n": 0}
+class _Progress:
+    """Two progress bars (conversations, judging) below one result line per
+    scenario. Without a terminal only the result lines are printed."""
 
-    def report(scenario, run, evaluation):
-        state["n"] += 1
+    RESULTS = {True: ("pass", "green"), False: ("fail", "red"), None: ("undecided", "yellow")}
+
+    def __init__(self, total: int, *, conversations: bool, judging: bool):
+        from rich.progress import (
+            BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeElapsedColumn,
+        )
+
+        self.bars = Progress(
+            TextColumn("{task.description:<13}"), BarColumn(), MofNCompleteColumn(),
+            TimeElapsedColumn(), TextColumn("[dim]{task.fields[now]}"), console=_console(),
+        )
+        self.total, self.done = total, 0
+        self.tasks = {}
+        if conversations:
+            self.tasks["conversation"] = self.bars.add_task("Conversations", total=total, now="")
+        if judging:
+            self.tasks["judge"] = self.bars.add_task("Judging", total=total, now="")
+
+    def __enter__(self):
+        self.bars.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.bars.stop()
+
+    def _update(self, stage: str, **kwargs) -> None:
+        if stage in self.tasks:
+            self.bars.update(self.tasks[stage], **kwargs)
+
+    def stage(self, stage: str, scenario) -> None:
+        self._update(stage, now=scenario.id)
+        if stage == "judge":
+            self._update("conversation", advance=1, now="")
+
+    def scenario(self, scenario, run, evaluation) -> None:
+        self.done += 1
+        self._update("judge", advance=1, now="")
         if run.status != "completed":
-            result = f"conversation {run.status}"
+            result, style = f"not judged: {run.status}", "yellow"
         elif evaluation.critical_failure:
-            result = "CRITICAL FAIL"
+            result, style = "CRITICAL FAIL", "bold red"
         else:
-            result = {True: "pass", False: "fail", None: "undecided"}[evaluation.passed]
+            result, style = self.RESULTS[evaluation.passed]
         score = f"{evaluation.overall_score:.2f}" if evaluation.overall_score is not None else "-"
-        print(f"[{state['n']:>3}/{total}] {scenario.id:<40} {result:<22} score {score}",
-              flush=True)
+        self.bars.console.print(
+            f"{self.done:>3}/{self.total} {scenario.id:<36} {score:>5}  [{style}]{result}[/]",
+            highlight=False, soft_wrap=True)
 
-    return report
+
+_CONSOLE = None
+
+
+def _console():
+    """One shared console, so log lines don't break the progress bars."""
+    global _CONSOLE
+    if _CONSOLE is None:
+        from rich.console import Console
+
+        _CONSOLE = Console()
+    return _CONSOLE
 
 
 def _finish(settings: Settings, store) -> int:
@@ -155,6 +203,14 @@ def _finish(settings: Settings, store) -> int:
     print(f"Report:  {md_path.with_suffix('.html')}  (open in a browser)")
     print(f"         {md_path}")
     print(f"Results: {json_path}")
+    from .runner import got_no_answer
+
+    runs = [store.load_run(i) for i in store.load_manifest().scenario_ids]
+    blocked = sum(1 for r in runs if r and got_no_answer(r, settings.milo.transient_error_patterns))
+    if blocked:
+        print(f"\n{blocked} scenario(s) got an error or no answer from MILO (e.g. rate limit). "
+              f"Run only those again:\n"
+              f"  python -m evaluation resume --run-id {summary['run_id']} --retry-failed")
     return 1 if o["critical_failures"] else 0
 
 
@@ -166,8 +222,9 @@ def _execute(settings: Settings, store, *, judge: bool, retry_failed: bool = Fal
           f"(dataset {manifest.dataset_id} v{manifest.dataset_version})")
     benchmark = _benchmark(settings, judge)
     try:
-        benchmark.execute(store, retry_failed=retry_failed,
-                          on_scenario=_progress(len(manifest.scenario_ids)))
+        with _Progress(len(manifest.scenario_ids), conversations=True, judging=judge) as progress:
+            benchmark.execute(store, retry_failed=retry_failed,
+                              on_scenario=progress.scenario, on_stage=progress.stage)
     except AbortRun as exc:
         print(f"\nStopped: {exc}", file=sys.stderr)
         print(f"Resume with: python -m evaluation resume --run-id {manifest.run_id}",
@@ -236,7 +293,7 @@ def cmd_run(args, settings: Settings) -> int:
     if args.exploratory:
         rc = cmd_generate(argparse.Namespace(
             count=args.count or settings.generator.default_count,
-            category=args.category, name=None, output=None), settings)
+            category=args.category, type=args.type, name=None, output=None), settings)
         if rc:
             return rc
         generated = sorted(settings.path(settings.generator.output_dir).glob("gen-*.yaml"),
@@ -287,8 +344,10 @@ def cmd_judge(args, settings: Settings) -> int:
           f"with {_label(settings, 'judge')} (MILO is not contacted)")
     benchmark = _benchmark(settings, judge_enabled=True)
     try:
-        benchmark.judge(store, force=args.all,
-                        on_scenario=_progress(len(manifest.scenario_ids)))
+        total = len(benchmark.to_judge(store, args.all))
+        with _Progress(total, conversations=False, judging=True) as progress:
+            benchmark.judge(store, force=args.all,
+                            on_scenario=progress.scenario, on_stage=progress.stage)
     except KeyboardInterrupt:
         print(f"\nInterrupted. Continue with: python -m evaluation judge --run-id "
               f"{manifest.run_id}", file=sys.stderr)
@@ -425,9 +484,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
+    from rich.logging import RichHandler
+
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.WARNING,
-        format="%(levelname)s %(name)s: %(message)s",
+        format="%(message)s",
+        handlers=[RichHandler(console=_console(), show_time=False, show_path=False)],
     )
     settings = load_settings(Path(args.config) if args.config else None)
     return args.func(args, settings)

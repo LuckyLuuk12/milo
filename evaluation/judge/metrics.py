@@ -30,6 +30,8 @@ def calibration_steps(spec: dict) -> List[str]:
         steps.append("Main goal: " + " ".join(judging["main_goal"].split()))
     if judging.get("expected_outcome_note"):
         steps.append(" ".join(judging["expected_outcome_note"].split()))
+    if judging.get("single_turn_note"):
+        steps.append(" ".join(judging["single_turn_note"].split()))
     if judging.get("do_not_penalise"):
         steps.append("Do not lower the score for: " + _bullets(judging["do_not_penalise"]))
     if judging.get("score_scale"):

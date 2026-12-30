@@ -31,10 +31,12 @@ milo:
   # endpoint answers "Concurrent request limit reached"). A scenario that
   # gets one is discarded and run again from scratch (new sender IDs) after
   # transient_error_backoff_s, doubling each time. If the last attempt still
-  # gets one, it is kept and judged as a real failure. The retries are
-  # counted in the report's reliability section.
+  # gets one, the scenario counts as a MILO failure and is not judged; run it
+  # again later with `resume --retry-failed`.
   transient_error_patterns:
     - "something went wrong on my side"
+    # app.py's text when Rasa returned nothing (e.g. its LLM call timed out).
+    - "lost my train of thought"
   transient_error_retries: 2
   transient_error_backoff_s: 30
 

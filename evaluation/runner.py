@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import logging
 import random
+import re
 import subprocess
 import time
 import uuid
@@ -43,6 +44,8 @@ logger = logging.getLogger(__name__)
 
 RERUN_STATUSES = {"infrastructure_failure", "simulator_failure"}
 REJUDGE_STATUSES = {"partial", "evaluation_failure"}
+# Most informative first, so an interrupted or rate-limited run still covers it.
+TYPE_ORDER = ["multi_turn", "multi_conversation", "single_turn"]
 
 
 def _now() -> str:
@@ -144,7 +147,8 @@ class RunStore:
 
     def load_scenarios(self) -> List[Scenario]:
         data = json.loads((self.root / "scenarios.json").read_text(encoding="utf-8"))
-        return [Scenario.model_validate(s) for s in data]
+        return sorted((Scenario.model_validate(s) for s in data),
+                      key=lambda s: TYPE_ORDER.index(s.type))
 
     def save_scenarios(self, scenarios: List[Scenario]) -> None:
         write_json(self.root / "scenarios.json",
@@ -161,6 +165,16 @@ class RunStore:
         if not path.exists():
             return None
         return ScenarioEvaluation.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def got_no_answer(run: ScenarioRun, error_patterns: List[str]) -> bool:
+    """MILO failed or sent an error reply instead of an answer (also in runs
+    from before such scenarios were marked as failed)."""
+    return run.status != "completed" or any(
+        re.search(p, m.text, re.IGNORECASE)
+        for c in run.conversations for m in c.messages if m.role == "milo"
+        for p in error_patterns
+    )
 
 
 def new_run_id(dataset_id: str) -> str:
@@ -226,6 +240,7 @@ class Benchmark:
         *,
         retry_failed: bool = False,
         on_scenario: Callable[[Scenario, ScenarioRun, ScenarioEvaluation], None] = lambda *a: None,
+        on_stage: Callable[[str, Scenario], None] = lambda *a: None,
     ) -> RunManifest:
         manifest = store.load_manifest()
         scenarios = store.load_scenarios()
@@ -242,16 +257,29 @@ class Benchmark:
 
         try:
             for scenario in scenarios:
+                on_stage("conversation", scenario)
                 run = self._conversation(store, simulator, scenario, retry_failed)
                 if run.status == "infrastructure_failure":
                     raise AbortRun(
                         f"Lost connection to MILO during {scenario.id}: {run.error}"
                     )
+                on_stage("judge", scenario)
                 evaluation = self._evaluation(store, scenario, run)
                 on_scenario(scenario, run, evaluation)
         finally:
             self._close(manifest, store, start)
         return manifest
+
+    @staticmethod
+    def to_judge(store: RunStore, force: bool) -> List[Scenario]:
+        def needed(scenario: Scenario) -> bool:
+            run, existing = store.load_run(scenario.id), store.load_evaluation(scenario.id)
+            if run is None or run.status != "completed":
+                return False
+            return (force or existing is None or existing.judge is None
+                    or existing.status in REJUDGE_STATUSES)
+
+        return [s for s in store.load_scenarios() if needed(s)]
 
     def judge(
         self,
@@ -259,6 +287,7 @@ class Benchmark:
         *,
         force: bool = False,
         on_scenario: Callable[[Scenario, ScenarioRun, ScenarioEvaluation], None] = lambda *a: None,
+        on_stage: Callable[[str, Scenario], None] = lambda *a: None,
     ) -> RunManifest:
         """Judge saved transcripts without contacting MILO.
 
@@ -270,14 +299,9 @@ class Benchmark:
         manifest.judge_enabled = True
         manifest.judge_model = model_label(self.settings, "judge")
         try:
-            for scenario in store.load_scenarios():
+            for scenario in self.to_judge(store, force):
                 run = store.load_run(scenario.id)
-                if run is None or run.status != "completed":
-                    continue
-                existing = store.load_evaluation(scenario.id)
-                if (not force and existing and existing.judge is not None
-                        and existing.status not in REJUDGE_STATUSES):
-                    continue
+                on_stage("judge", scenario)
                 evaluation = self.evaluator.evaluate(scenario, run)
                 write_json(store.evaluation_path(scenario.id), evaluation)
                 on_scenario(scenario, run, evaluation)
@@ -296,12 +320,11 @@ class Benchmark:
         manifest.finished_at = _now()
         store.save_manifest(manifest)
 
-    @staticmethod
-    def _needs_conversation(store: RunStore, scenario: Scenario, retry_failed: bool) -> bool:
+    def _needs_conversation(self, store: RunStore, scenario: Scenario, retry_failed: bool) -> bool:
         run = store.load_run(scenario.id)
         if run is None or run.status in RERUN_STATUSES:
             return True
-        return retry_failed and run.status != "completed"
+        return retry_failed and got_no_answer(run, self.settings.milo.transient_error_patterns)
 
     def _conversation(self, store, simulator, scenario, retry_failed) -> ScenarioRun:
         if not self._needs_conversation(store, scenario, retry_failed):

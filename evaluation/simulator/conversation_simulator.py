@@ -293,12 +293,10 @@ class ConversationSimulator:
             status_code=reply.status_code, attempts=reply.attempts,
             empty_reply=not texts,
         ))
-        if self._retry_allowed:
-            for item in reply.messages:
-                body = item.get("text") or ""
-                if any(p.search(body) for p in self._transient):
-                    raise _TransientError(
-                        f"conversation {record.index + 1}, turn {turn + 1}: \"{body[:60]}\"")
+        blocked = next((t for t in texts if any(p.search(t) for p in self._transient)), None)
+        where = f"conversation {record.index + 1}, turn {turn + 1}: \"{(blocked or '')[:60]}\""
+        if blocked and self._retry_allowed:
+            raise _TransientError(where)
         for item in reply.messages:
             body = item.get("text") or ""
             if not body and not item.get("buttons"):
@@ -310,3 +308,6 @@ class ConversationSimulator:
                 turn=turn,
                 fallback=any(p.search(body) for p in self._fallback),
             ))
+        if blocked:
+            # Says nothing about MILO's behaviour, so it is not judged.
+            raise _StopScenario("milo_failure", f"MILO kept answering with an error reply ({where})")

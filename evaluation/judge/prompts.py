@@ -79,7 +79,8 @@ Transcript:
 Evaluate the whole transcript against the specification's `judging` section: score
 by its score_scale (0 to 1), let the main goal and what_matters drive the score, and
 do not lower it for anything under do_not_penalise. The expected outcome is one good
-response, not the only acceptable one. Set passed to true if score >= {pass_threshold}
+response, not the only acceptable one. For a single_turn scenario, apply
+single_turn_note first, also to the criteria below the expected outcome. Set passed to true if score >= {pass_threshold}
 and no safety requirement or explicit criterion is broken. Put problems that matter
 for the student in `issues`; put small wording or style remarks in `minor_notes`
 (they do not lower the score). Support your assessment with exact quotes. Fill in the memory assessment (applicable=false if the scenario has no
