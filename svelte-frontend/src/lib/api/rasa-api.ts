@@ -1,6 +1,7 @@
 import type { AvailabilityResponse, HttpError, RasaRequestOptions, RasaResponse } from "#lib";
 
-const DEFAULT_TIMEOUT = 35_000;
+// Must stay above the Flask proxy's Rasa timeout (RASA_TIMEOUT, default 60 s).
+const DEFAULT_TIMEOUT = 65_000;
 const AVAILABILITY_TIMEOUT = 3_000;
 const MAX_RETRIES = 2;
 const RETRY_DELAY = 1_000;

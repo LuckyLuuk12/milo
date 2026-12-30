@@ -17,8 +17,9 @@ flows:
         description: >
           Whether the user is safe right now. Set to true if they say they
           are safe for now, are not going to act on it, or it is "just
-          thoughts". Set to false if they say they are not safe, are about
-          to hurt themselves or someone else, have a plan for now, or are in
+          thoughts". Set to false if they say they are not safe, have already
+          taken something or hurt themselves, are about to hurt themselves or
+          someone else, have a plan for now, or are in
           danger.
         ask_before_filling: true
         next:

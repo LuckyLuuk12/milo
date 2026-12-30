@@ -159,7 +159,7 @@ responses:
         rephrase: false
 
   utter_ask_crisis_safe_now:
-    - text: "first things first: are you safe right now? like, are you thinking about acting on it right now?"
+    - text: "first things first: if you've already taken something or hurt yourself, or someone is in danger right now, please call 112 straight away. if not, are you safe right now? like, are you thinking about acting on it right now?"
       buttons:
         - title: "I'm safe for now"
           payload: "/SetSlots(crisis_safe_now=true)"

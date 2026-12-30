@@ -10,7 +10,7 @@ settings/
 
 # Rasa
 .rasa/
-models/
+/models/
 .config/
 .keras/
 # prompts/ # we don't want to ignore prompts/ because we want to keep the prompt templates in version control
@@ -21,6 +21,7 @@ qdrant_storage/
 *.env
 .env
 .venv
+.venv-eval/
 env/
 venv/
 ENV/

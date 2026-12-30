@@ -1,0 +1,8 @@
+.venv/
+.deepeval/
+
+results/*
+!results/.gitkeep
+!results/*/
+results/*/*
+!results/*/report.html
